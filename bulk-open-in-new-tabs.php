@@ -35,8 +35,8 @@ function oba_get_enabled_taxonomies() {
  */
 add_action('admin_menu', function() {
 	add_options_page(
-		'Bulk Open in New Tabs Settings',
-		'Bulk Open in New Tabs',
+		__('Bulk Open in New Tabs Settings', 'bulk-open-in-new-tabs'),
+		__('Bulk Open in New Tabs', 'bulk-open-in-new-tabs'),
 		'manage_options',
 		'bulk-open-in-new-tabs',
 		'oba_render_settings_page'
@@ -47,15 +47,19 @@ add_action('admin_menu', function() {
  * Render the settings page
  */
 function oba_render_settings_page() {
+	if (!current_user_can('manage_options')) {
+		return;
+	}
+
 	// Handle form submission
 	if (isset($_POST['oba_save_settings']) && check_admin_referer('oba_settings_nonce')) {
-		$post_types = isset($_POST['oba_post_types']) ? array_map('sanitize_text_field', $_POST['oba_post_types']) : array();
-		$taxonomies = isset($_POST['oba_taxonomies']) ? array_map('sanitize_text_field', $_POST['oba_taxonomies']) : array();
+		$post_types = isset($_POST['oba_post_types']) ? array_map('sanitize_text_field', wp_unslash($_POST['oba_post_types'])) : array();
+		$taxonomies = isset($_POST['oba_taxonomies']) ? array_map('sanitize_text_field', wp_unslash($_POST['oba_taxonomies'])) : array();
 		
 		update_option('oba_enabled_post_types', $post_types);
 		update_option('oba_enabled_taxonomies', $taxonomies);
 		
-		echo '<div class="notice notice-success is-dismissible"><p>Settings saved successfully!</p></div>';
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Settings saved successfully!', 'bulk-open-in-new-tabs') . '</p></div>';
 	}
 	
 	$enabled_post_types = oba_get_enabled_post_types();
@@ -69,14 +73,14 @@ function oba_render_settings_page() {
 	
 	?>
 	<div class="wrap">
-		<h1>Bulk Open in New Tabs Settings</h1>
-		<p>Select which post types and taxonomies should have the "Open all" bulk action available.</p>
+		<h1><?php esc_html_e('Bulk Open in New Tabs Settings', 'bulk-open-in-new-tabs'); ?></h1>
+		<p><?php esc_html_e('Select which post types and taxonomies should have the "Open all" bulk action available.', 'bulk-open-in-new-tabs'); ?></p>
 		
 		<form method="post" action="">
 			<?php wp_nonce_field('oba_settings_nonce'); ?>
 			
-			<h2>Post Types</h2>
-			<p>Check the post types where you want the "Open all" bulk action to appear:</p>
+			<h2><?php esc_html_e('Post Types', 'bulk-open-in-new-tabs'); ?></h2>
+			<p><?php esc_html_e('Check the post types where you want the "Open all" bulk action to appear:', 'bulk-open-in-new-tabs'); ?></p>
 			<table class="form-table">
 				<tbody>
 					<?php foreach ($post_types as $post_type): ?>
@@ -103,8 +107,8 @@ function oba_render_settings_page() {
 				</tbody>
 			</table>
 			
-			<h2>Taxonomies</h2>
-			<p>Check the taxonomies where you want the "Open all" bulk action to appear:</p>
+			<h2><?php esc_html_e('Taxonomies', 'bulk-open-in-new-tabs'); ?></h2>
+			<p><?php esc_html_e('Check the taxonomies where you want the "Open all" bulk action to appear:', 'bulk-open-in-new-tabs'); ?></p>
 			<table class="form-table">
 				<tbody>
 					<?php foreach ($taxonomies as $taxonomy): ?>
@@ -131,7 +135,7 @@ function oba_render_settings_page() {
 				</tbody>
 			</table>
 			
-			<?php submit_button('Save Settings', 'primary', 'oba_save_settings'); ?>
+			<?php submit_button(__('Save Settings', 'bulk-open-in-new-tabs'), 'primary', 'oba_save_settings'); ?>
 		</form>
 	</div>
 	
@@ -203,7 +207,8 @@ add_action('admin_notices', function() {
 	$screen = get_current_screen();
 	if (!$screen) return;
 	
-	$ids = array_filter(array_map('intval', explode(',', $_GET['open_items'])));
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect param set by core after its own bulk-action nonce check; no state change happens here.
+	$ids = array_filter(array_map('intval', explode(',', wp_unslash($_GET['open_items']))));
 	if (empty($ids)) return;
 	
 	$edit_urls = array_map(function($id) {
@@ -213,7 +218,7 @@ add_action('admin_notices', function() {
 	?>
 	<script>
 		(function() {
-			const urls = <?php echo json_encode($edit_urls); ?>;
+			const urls = <?php echo wp_json_encode($edit_urls); ?>;
 			
 			urls.forEach(url => {
 				window.open(url, '_blank');
@@ -226,7 +231,11 @@ add_action('admin_notices', function() {
 		})();
 	</script>
 	<div class="notice notice-success is-dismissible">
-		<p><?php echo count($ids); ?> item(s) opened in new tabs.</p>
+		<p><?php echo esc_html(sprintf(
+			/* translators: %d: number of items opened in new tabs */
+			_n('%d item opened in new tabs.', '%d items opened in new tabs.', count($ids), 'bulk-open-in-new-tabs'),
+			count($ids)
+		)); ?></p>
 	</div>
 	<?php
 });
@@ -242,8 +251,10 @@ add_action('admin_notices', function() {
 	$screen = get_current_screen();
 	if (!$screen) return;
 	
-	$term_ids = array_filter(array_map('intval', explode(',', $_GET['open_terms'])));
-	$taxonomy = sanitize_text_field($_GET['open_taxonomy']);
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect params set by core after its own bulk-action nonce check; no state change happens here.
+	$term_ids = array_filter(array_map('intval', explode(',', wp_unslash($_GET['open_terms']))));
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- see above.
+	$taxonomy = sanitize_text_field(wp_unslash($_GET['open_taxonomy']));
 	
 	if (empty($term_ids) || empty($taxonomy) || !taxonomy_exists($taxonomy)) return;
 	
@@ -254,7 +265,7 @@ add_action('admin_notices', function() {
 	?>
 	<script>
 		(function() {
-			const urls = <?php echo json_encode($edit_urls); ?>;
+			const urls = <?php echo wp_json_encode($edit_urls); ?>;
 			
 			urls.forEach(url => {
 				window.open(url, '_blank');
@@ -268,7 +279,11 @@ add_action('admin_notices', function() {
 		})();
 	</script>
 	<div class="notice notice-success is-dismissible">
-		<p><?php echo count($term_ids); ?> term(s) opened in new tabs.</p>
+		<p><?php echo esc_html(sprintf(
+			/* translators: %d: number of taxonomy terms opened in new tabs */
+			_n('%d term opened in new tabs.', '%d terms opened in new tabs.', count($term_ids), 'bulk-open-in-new-tabs'),
+			count($term_ids)
+		)); ?></p>
 	</div>
 	<?php
 });
@@ -277,7 +292,7 @@ add_action('admin_notices', function() {
  * Add settings link on plugins page
  */
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function($links) {
-	$settings_link = '<a href="' . admin_url('options-general.php?page=bulk-open-in-new-tabs') . '">Settings</a>';
+	$settings_link = '<a href="' . esc_url(admin_url('options-general.php?page=bulk-open-in-new-tabs')) . '">' . esc_html__('Settings', 'bulk-open-in-new-tabs') . '</a>';
 	array_unshift($links, $settings_link);
 	return $links;
 });
