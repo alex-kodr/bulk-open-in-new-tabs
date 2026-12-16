@@ -169,6 +169,7 @@ add_action('admin_init', function() {
 			if ($action === 'open_all_items' && !empty($post_ids)) {
 				$ids = implode(',', array_map('intval', $post_ids));
 				$redirect_url = add_query_arg('open_items', $ids, $redirect_url);
+				$redirect_url = add_query_arg('oba_items_nonce', wp_create_nonce('oba_open_items'), $redirect_url);
 			}
 			return $redirect_url;
 		}, 10, 3);
@@ -190,6 +191,7 @@ add_action('admin_init', function() {
 				$ids = implode(',', array_map('intval', $term_ids));
 				$redirect_url = add_query_arg('open_terms', $ids, $redirect_url);
 				$redirect_url = add_query_arg('open_taxonomy', $taxonomy, $redirect_url);
+				$redirect_url = add_query_arg('oba_terms_nonce', wp_create_nonce('oba_open_terms'), $redirect_url);
 			}
 			return $redirect_url;
 		}, 10, 3);
@@ -200,15 +202,20 @@ add_action('admin_init', function() {
  * Output JavaScript to open items in new tabs (for post types)
  */
 add_action('admin_notices', function() {
-	if (!isset($_GET['open_items'])) {
+	if (!isset($_GET['open_items'], $_GET['oba_items_nonce'])) {
+		return;
+	}
+	
+	$nonce = sanitize_text_field(wp_unslash($_GET['oba_items_nonce']));
+	if (!wp_verify_nonce($nonce, 'oba_open_items')) {
 		return;
 	}
 	
 	$screen = get_current_screen();
 	if (!$screen) return;
 	
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect param set by core after its own bulk-action nonce check; no state change happens here.
-	$ids = array_filter(array_map('intval', explode(',', wp_unslash($_GET['open_items']))));
+	$raw_ids = sanitize_text_field(wp_unslash($_GET['open_items']));
+	$ids = array_filter(array_map('intval', explode(',', $raw_ids)));
 	if (empty($ids)) return;
 	
 	$edit_urls = array_map(function($id) {
@@ -244,16 +251,20 @@ add_action('admin_notices', function() {
  * Output JavaScript to open taxonomy terms in new tabs
  */
 add_action('admin_notices', function() {
-	if (!isset($_GET['open_terms']) || !isset($_GET['open_taxonomy'])) {
+	if (!isset($_GET['open_terms'], $_GET['open_taxonomy'], $_GET['oba_terms_nonce'])) {
+		return;
+	}
+	
+	$nonce = sanitize_text_field(wp_unslash($_GET['oba_terms_nonce']));
+	if (!wp_verify_nonce($nonce, 'oba_open_terms')) {
 		return;
 	}
 	
 	$screen = get_current_screen();
 	if (!$screen) return;
 	
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect params set by core after its own bulk-action nonce check; no state change happens here.
-	$term_ids = array_filter(array_map('intval', explode(',', wp_unslash($_GET['open_terms']))));
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- see above.
+	$raw_term_ids = sanitize_text_field(wp_unslash($_GET['open_terms']));
+	$term_ids = array_filter(array_map('intval', explode(',', $raw_term_ids)));
 	$taxonomy = sanitize_text_field(wp_unslash($_GET['open_taxonomy']));
 	
 	if (empty($term_ids) || empty($taxonomy) || !taxonomy_exists($taxonomy)) return;
